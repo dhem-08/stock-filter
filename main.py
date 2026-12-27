@@ -1,12 +1,13 @@
 from fastapi import FastAPI
 import os
 import requests
+import pandas as pd
 from datetime import datetime, timedelta
+from io import StringIO
 
 app = FastAPI()
 
 API_KEY = os.getenv("CHARTEXCHANGE_API_KEY")
-BASE_URL = "https://chartexchange.com/api/v1"
 
 @app.get("/")
 def home():
@@ -18,56 +19,40 @@ def health():
 
 @app.get("/reverse-splits")
 def get_reverse_splits():
-    if not API_KEY:
-        return {"error": "API key not set"}
-    
-    # آخر 7 أيام
-    end_date = datetime.utcnow().date()
-    start_date = end_date - timedelta(days=7)
-    
-    # ملاحظة: هذا مثال، قد نحتاج نعدل الـ endpoint حسب استجابة ChartExchange
-    params = {
-        "api_key": API_KEY,
-        "page_size": 50,
-        "ordering": "-date"
-    }
-    
     try:
-        r = requests.get(f"{BASE_URL}/data/stocks/splits/", params=params, timeout=30)
-        if r.status_code != 200:
-            return {"error": f"API error {r.status_code}", "details": r.text[:500]}
+        # جلب ملف CSV من Signal8
+        url = "https://signal8.ai/datasets/reverse-splits.csv"
+        r = requests.get(url, timeout=30)
+        r.raise_for_status()
         
-        data = r.json()
-        results = data.get("results", data) if isinstance(data, dict) else data
+        df = pd.read_csv(StringIO(r.text))
         
-        # فلترة التقسيم العكسي خلال آخر 7 أيام
-        reverse_splits = []
-        for item in results:
-            split_date_str = item.get("date")
-            if not split_date_str:
-                continue
-            try:
-                split_date = datetime.strptime(split_date_str[:10], "%Y-%m-%d").date()
-            except:
-                continue
-            
-            if start_date <= split_date <= end_date:
-                # تحديد إذا كان reverse (from > to عادة)
-                from_shares = float(item.get("from", 1))
-                to_shares = float(item.get("to", 1))
-                if from_shares > to_shares:
-                    reverse_splits.append({
-                        "symbol": item.get("symbol"),
-                        "date": split_date_str,
-                        "from": from_shares,
-                        "to": to_shares,
-                        "ratio": f"{int(from_shares)}-for-{int(to_shares)}"
-                    })
+        # تحويل التاريخ
+        df["filing_date"] = pd.to_datetime(df["filing_date"], errors="coerce")
+        
+        # آخر 7 أيام
+        cutoff = datetime.utcnow() - timedelta(days=7)
+        recent = df[df["filing_date"] >= cutoff].copy()
+        
+        # ترتيب حسب التاريخ
+        recent = recent.sort_values("filing_date", ascending=False)
+        
+        # تجهيز النتيجة
+        results = []
+        for _, row in recent.head(30).iterrows():
+            results.append({
+                "symbol": row.get("ticker"),
+                "company": row.get("company_name"),
+                "ratio": f"1-for-{int(row.get('ratio_1_for', 0))}" if pd.notna(row.get("ratio_1_for")) else None,
+                "filing_date": str(row.get("filing_date").date()) if pd.notna(row.get("filing_date")) else None,
+                "form": row.get("form_type")
+            })
         
         return {
-            "count": len(reverse_splits),
-            "period": f"{start_date} to {end_date}",
-            "stocks": reverse_splits[:20]  # أول 20 فقط
+            "count": len(results),
+            "source": "Signal8 (SEC filings)",
+            "period": "last 7 days",
+            "stocks": results
         }
     
     except Exception as e:
