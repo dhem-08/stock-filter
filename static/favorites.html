@@ -72,7 +72,7 @@
 
     <script>
         async function loadFavorites() {
-            const res = await fetch('/favorites');
+            const res = await fetch('/favorites/list');
             const data = await res.json();
             const container = document.getElementById('favorites');
             
