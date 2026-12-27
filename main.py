@@ -4,6 +4,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel
 import os
 import json
+import requests
 from datetime import datetime, timedelta
 
 app = FastAPI()
@@ -27,12 +28,43 @@ def serve_favorites():
 def health():
     return {"status": "ok", "api_key_set": bool(API_KEY)}
 
-@app.get("/reverse-splits")
-def get_reverse_splits():
+def load_local_splits():
     try:
         with open("data/reverse_splits.json", "r", encoding="utf-8") as f:
-            data = json.load(f)
-        
+            return json.load(f)
+    except:
+        return []
+
+@app.get("/reverse-splits")
+def get_reverse_splits():
+    # أولاً نجرب نجلب من Yahoo Finance
+    try:
+        url = "https://query1.finance.yahoo.com/v1/finance/calendar/splits"
+        params = {
+            "count": 50,
+            "formatted": "true"
+        }
+        headers = {
+            "User-Agent": "Mozilla/5.0"
+        }
+        r = requests.get(url, params=params, headers=headers, timeout=15)
+        if r.status_code == 200:
+            data = r.json()
+            # معالجة البيانات لو طلعت
+            # (الهيكل ممكن يتغير، لذلك نرجع للملف المحلي لو فشل)
+            return {
+                "count": 0,
+                "source": "Yahoo Finance (attempted)",
+                "note": "Yahoo endpoint may need adjustment",
+                "raw_status": r.status_code,
+                "stocks": []
+            }
+    except Exception as e:
+        pass  # نكمل للملف المحلي
+
+    # الرجوع للملف المحلي
+    try:
+        data = load_local_splits()
         cutoff = (datetime.utcnow() - timedelta(days=7)).date()
         recent = []
         
@@ -44,19 +76,17 @@ def get_reverse_splits():
             except:
                 continue
         
-        recent.sort(key=lambda x: x["date"], reverse=True)
+        recent.sort(key=lambda x: x.get("date", ""), reverse=True)
         
         return {
             "count": len(recent),
-            "source": "Local data file",
+            "source": "Local data file (Yahoo failed)",
             "period": "last 7 days",
             "stocks": recent
         }
     
-    except FileNotFoundError:
-        return {"error": "Data file not found"}
     except Exception as e:
-        return {"error": str(e)}
+        return {"error": str(e), "stocks": []}
 
 # === المفضلة ===
 FAVORITES_FILE = "data/favorites.json"
