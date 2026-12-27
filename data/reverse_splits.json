@@ -1,0 +1,51 @@
+[
+  {
+    "symbol": "ADBT",
+    "company": "Advasa Holdings Inc.",
+    "ratio": "1-for-100",
+    "date": "2026-12-28",
+    "description": "شركة ناشئة في مجال التكنولوجيا"
+  },
+  {
+    "symbol": "ENLV",
+    "company": "Enlivex Therapeutics Ltd.",
+    "ratio": "1-for-5",
+    "date": "2026-12-28",
+    "description": "شركة أدوية حيوية"
+  },
+  {
+    "symbol": "PULM",
+    "company": "Pulmatrix Inc.",
+    "ratio": "1-for-8",
+    "date": "2026-12-28",
+    "description": "شركة أدوية متخصصة في أمراض الجهاز التنفسي"
+  },
+  {
+    "symbol": "TCRX",
+    "company": "TScan Therapeutics Inc.",
+    "ratio": "1-for-50",
+    "date": "2026-12-28",
+    "description": "شركة تكنولوجيا حيوية تعمل على علاجات السرطان"
+  },
+  {
+    "symbol": "SRTM",
+    "company": "Stratum Holdings Corp.",
+    "ratio": "1-for-20",
+    "date": "2026-12-28",
+    "description": "شركة قابضة"
+  },
+  {
+    "symbol": "XXII",
+    "company": "22nd Century Group Inc.",
+    "ratio": "1-for-10",
+    "date": "2026-12-23",
+    "description": "شركة تعمل في مجال التبغ قليل النيكوتين"
+  },
+  {
+    "symbol": "ZBAO",
+    "company": "Zhibao Technology Inc.",
+    "ratio": "1-for-30",
+    "date": "2026-12-22",
+    "description": "شركة تكنولوجيا"
+  }
+]
