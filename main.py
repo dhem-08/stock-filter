@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 import os
 import requests
-import pandas as pd
+import csv
 from datetime import datetime, timedelta
 from io import StringIO
 
@@ -20,39 +20,41 @@ def health():
 @app.get("/reverse-splits")
 def get_reverse_splits():
     try:
-        # جلب ملف CSV من Signal8
         url = "https://signal8.ai/datasets/reverse-splits.csv"
         r = requests.get(url, timeout=30)
         r.raise_for_status()
         
-        df = pd.read_csv(StringIO(r.text))
-        
-        # تحويل التاريخ
-        df["filing_date"] = pd.to_datetime(df["filing_date"], errors="coerce")
-        
-        # آخر 7 أيام
+        reader = csv.DictReader(StringIO(r.text))
         cutoff = datetime.utcnow() - timedelta(days=7)
-        recent = df[df["filing_date"] >= cutoff].copy()
         
-        # ترتيب حسب التاريخ
-        recent = recent.sort_values("filing_date", ascending=False)
-        
-        # تجهيز النتيجة
         results = []
-        for _, row in recent.head(30).iterrows():
-            results.append({
-                "symbol": row.get("ticker"),
-                "company": row.get("company_name"),
-                "ratio": f"1-for-{int(row.get('ratio_1_for', 0))}" if pd.notna(row.get("ratio_1_for")) else None,
-                "filing_date": str(row.get("filing_date").date()) if pd.notna(row.get("filing_date")) else None,
-                "form": row.get("form_type")
-            })
+        for row in reader:
+            filing_date_str = row.get("filing_date", "")
+            if not filing_date_str:
+                continue
+            try:
+                filing_date = datetime.strptime(filing_date_str[:10], "%Y-%m-%d")
+            except:
+                continue
+            
+            if filing_date >= cutoff:
+                ratio = row.get("ratio_1_for")
+                results.append({
+                    "symbol": row.get("ticker"),
+                    "company": row.get("company_name"),
+                    "ratio": f"1-for-{ratio}" if ratio else None,
+                    "filing_date": filing_date_str[:10],
+                    "form": row.get("form_type")
+                })
+        
+        # ترتيب حسب التاريخ (الأحدث أولاً)
+        results.sort(key=lambda x: x["filing_date"], reverse=True)
         
         return {
             "count": len(results),
             "source": "Signal8 (SEC filings)",
             "period": "last 7 days",
-            "stocks": results
+            "stocks": results[:30]
         }
     
     except Exception as e:
