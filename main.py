@@ -1,9 +1,7 @@
 from fastapi import FastAPI
 import os
-import requests
-import csv
+import json
 from datetime import datetime, timedelta
-from io import StringIO
 
 app = FastAPI()
 
@@ -20,42 +18,33 @@ def health():
 @app.get("/reverse-splits")
 def get_reverse_splits():
     try:
-        url = "https://signal8.ai/datasets/reverse-splits.csv"
-        r = requests.get(url, timeout=60)
-        r.raise_for_status()
+        # قراءة الملف المحلي
+        with open("data/reverse_splits.json", "r", encoding="utf-8") as f:
+            data = json.load(f)
         
-        reader = csv.DictReader(StringIO(r.text))
-        cutoff = datetime.utcnow() - timedelta(days=7)
+        # فلترة آخر 7 أيام
+        cutoff = (datetime.utcnow() - timedelta(days=7)).date()
+        recent = []
         
-        results = []
-        for row in reader:
-            filing_date_str = row.get("filing_date", "")
-            if not filing_date_str:
-                continue
+        for item in data:
             try:
-                filing_date = datetime.strptime(filing_date_str[:10], "%Y-%m-%d")
+                split_date = datetime.strptime(item["date"], "%Y-%m-%d").date()
+                if split_date >= cutoff:
+                    recent.append(item)
             except:
                 continue
-            
-            if filing_date >= cutoff:
-                ratio = row.get("ratio_1_for")
-                results.append({
-                    "symbol": row.get("ticker"),
-                    "company": row.get("company_name"),
-                    "ratio": f"1-for-{ratio}" if ratio else None,
-                    "filing_date": filing_date_str[:10],
-                    "form": row.get("form_type")
-                })
         
-        # ترتيب حسب التاريخ (الأحدث أولاً)
-        results.sort(key=lambda x: x["filing_date"], reverse=True)
+        # ترتيب الأحدث أولاً
+        recent.sort(key=lambda x: x["date"], reverse=True)
         
         return {
-            "count": len(results),
-            "source": "Signal8 (SEC filings)",
+            "count": len(recent),
+            "source": "Local data file",
             "period": "last 7 days",
-            "stocks": results[:30]
+            "stocks": recent
         }
     
+    except FileNotFoundError:
+        return {"error": "Data file not found"}
     except Exception as e:
         return {"error": str(e)}
