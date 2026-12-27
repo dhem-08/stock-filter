@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 app = FastAPI()
 
 API_KEY = os.getenv("CHARTEXCHANGE_API_KEY")
-NINJAS_API_KEY = "I71MikN7igo6drJ9EoKKrxJZt25TPXHQ6u50OKXd"  # مفتاح FMP
+NINJAS_API_KEY = "I71MikN7igo6drJ9EoKKrxJZt25TPXHQ6u50OKXd"
 
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
@@ -27,7 +27,7 @@ def serve_favorites():
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "api_key_set": bool(API_KEY), "fmp_key_set": bool(FMP_API_KEY)}
+    return {"status": "ok", "api_key_set": bool(API_KEY)}
 
 def load_local_splits():
     try:
@@ -38,58 +38,54 @@ def load_local_splits():
 
 @app.get("/reverse-splits")
 def get_reverse_splits():
-    # نجرب نجلب من FMP
+    # نجرب API Ninjas
     try:
-        today = datetime.utcnow().date()
-        from_date = (today - timedelta(days=3)).strftime("%Y-%m-%d")
-        to_date = (today + timedelta(days=7)).strftime("%Y-%m-%d")
-        
-        url = "https://financialmodelingprep.com/api/v3/stock_split_calendar"
+        url = "https://api.api-ninjas.com/v1/stocksplit"
+        headers = {"X-Api-Key": NINJAS_API_KEY}
         params = {
-            "from": from_date,
-            "to": to_date,
-            "apikey": FMP_API_KEY
+            "split_type": "reverse",
+            "limit": 30
         }
         
-        r = requests.get(url, params=params, timeout=20)
+        r = requests.get(url, headers=headers, params=params, timeout=20)
         if r.status_code == 200:
             data = r.json()
             reverse_splits = []
             
             for item in data:
-                # فلترة الـ reverse splits فقط (numerator أصغر من denominator)
-                num = item.get("numerator", 0)
-                den = item.get("denominator", 1)
-                if num and den and num < den:
-                    reverse_splits.append({
-                        "symbol": item.get("symbol"),
-                        "company": item.get("symbol"),  # FMP ما يعطي اسم الشركة في هذا الـ endpoint
-                        "date": item.get("date"),
-                        "ratio": f"{num}-for-{den}",
-                        "description": "تقسيم عكسي"
-                    })
+                reverse_splits.append({
+                    "symbol": item.get("ticker"),
+                    "company": item.get("name") or item.get("ticker"),
+                    "date": item.get("date"),
+                    "ratio": item.get("ratio"),
+                    "description": item.get("short_name") or "تقسيم عكسي"
+                })
             
             if reverse_splits:
-                reverse_splits.sort(key=lambda x: x.get("date", ""), reverse=True)
                 return {
                     "count": len(reverse_splits),
-                    "source": "Financial Modeling Prep (FMP)",
-                    "period": f"{from_date} to {to_date}",
-                    "stocks": reverse_splits[:30]
+                    "source": "API Ninjas",
+                    "stocks": reverse_splits
                 }
     except Exception as e:
-        print("FMP Error:", e)
+        print("Ninjas Error:", e)
 
-    # الرجوع للملف المحلي لو فشل FMP
+    # الرجوع للملف المحلي
     try:
         data = load_local_splits()
         cutoff = (datetime.utcnow() - timedelta(days=7)).date()
-        recent = [item for item in data if datetime.strptime(item["date"], "%Y-%m-%d").date() >= cutoff]
+        recent = []
+        for item in data:
+            try:
+                if datetime.strptime(item["date"], "%Y-%m-%d").date() >= cutoff:
+                    recent.append(item)
+            except:
+                continue
         recent.sort(key=lambda x: x.get("date", ""), reverse=True)
         
         return {
             "count": len(recent),
-            "source": "Local data file (FMP failed)",
+            "source": "Local data file (Ninjas failed)",
             "period": "last 7 days",
             "stocks": recent
         }
