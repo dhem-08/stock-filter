@@ -21,7 +21,7 @@ def health():
 def get_reverse_splits():
     try:
         url = "https://signal8.ai/datasets/reverse-splits.csv"
-        r = requests.get(url, timeout=30)
+        r = requests.get(url, timeout=60)
         r.raise_for_status()
         
         reader = csv.DictReader(StringIO(r.text))
