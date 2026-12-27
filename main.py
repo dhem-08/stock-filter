@@ -11,6 +11,7 @@ app = FastAPI()
 
 API_KEY = os.getenv("CHARTEXCHANGE_API_KEY")
 NINJAS_API_KEY = "I71MikN7igo6drJ9EoKKrxJZt25TPXHQ6u50OKXd"
+BASE_URL = "https://chartexchange.com/api/v1"
 
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
@@ -29,23 +30,12 @@ def serve_favorites():
 def health():
     return {"status": "ok", "api_key_set": bool(API_KEY)}
 
-def load_local_splits():
-    try:
-        with open("data/reverse_splits.json", "r", encoding="utf-8") as f:
-            return json.load(f)
-    except:
-        return []
-
 @app.get("/reverse-splits")
 def get_reverse_splits():
-    # نجرب API Ninjas
     try:
         url = "https://api.api-ninjas.com/v1/stocksplit"
         headers = {"X-Api-Key": NINJAS_API_KEY}
-        params = {
-            "split_type": "reverse",
-            "limit": 30
-        }
+        params = {"split_type": "reverse", "limit": 30}
         
         r = requests.get(url, headers=headers, params=params, timeout=20)
         if r.status_code == 200:
@@ -70,27 +60,7 @@ def get_reverse_splits():
     except Exception as e:
         print("Ninjas Error:", e)
 
-    # الرجوع للملف المحلي
-    try:
-        data = load_local_splits()
-        cutoff = (datetime.utcnow() - timedelta(days=7)).date()
-        recent = []
-        for item in data:
-            try:
-                if datetime.strptime(item["date"], "%Y-%m-%d").date() >= cutoff:
-                    recent.append(item)
-            except:
-                continue
-        recent.sort(key=lambda x: x.get("date", ""), reverse=True)
-        
-        return {
-            "count": len(recent),
-            "source": "Local data file (Ninjas failed)",
-            "period": "last 7 days",
-            "stocks": recent
-        }
-    except Exception as e:
-        return {"error": str(e), "stocks": []}
+    return {"count": 0, "source": "Error", "stocks": []}
 
 # === المفضلة ===
 FAVORITES_FILE = "data/favorites.json"
@@ -106,9 +76,40 @@ def save_favorites(favorites):
     with open(FAVORITES_FILE, "w", encoding="utf-8") as f:
         json.dump(favorites, f, ensure_ascii=False, indent=2)
 
+def get_borrow_rate(symbol: str):
+    """جلب نسبة الاقتراض من ChartExchange"""
+    if not API_KEY:
+        return None
+    try:
+        url = f"{BASE_URL}/data/stocks/borrow-fee/"
+        params = {
+            "symbol": f"US:{symbol}",
+            "api_key": API_KEY
+        }
+        r = requests.get(url, params=params, timeout=15)
+        if r.status_code == 200:
+            data = r.json()
+            if data and len(data) > 0:
+                # نأخذ آخر قيمة
+                latest = data[0]
+                return latest.get("fee") or latest.get("borrow_fee") or latest.get("rate")
+        return None
+    except:
+        return None
+
 @app.get("/favorites/list")
 def get_favorites():
-    return {"favorites": load_favorites()}
+    favorites = load_favorites()
+    detailed = []
+    
+    for symbol in favorites:
+        borrow = get_borrow_rate(symbol)
+        detailed.append({
+            "symbol": symbol,
+            "borrow_rate": borrow if borrow is not None else "--"
+        })
+    
+    return {"favorites": detailed}
 
 @app.post("/favorites/add")
 def add_favorite(req: SymbolRequest):
