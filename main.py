@@ -1,4 +1,4 @@
-from fastapi import FastAPI, Request
+from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
@@ -10,6 +10,7 @@ from datetime import datetime, timedelta
 app = FastAPI()
 
 API_KEY = os.getenv("CHARTEXCHANGE_API_KEY")
+FMP_API_KEY = "mywRd464A2ypgOmk6PVBivNnNyuWKzdL"  # مفتاح FMP
 
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
@@ -26,7 +27,7 @@ def serve_favorites():
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "api_key_set": bool(API_KEY)}
+    return {"status": "ok", "api_key_set": bool(API_KEY), "fmp_key_set": bool(FMP_API_KEY)}
 
 def load_local_splits():
     try:
@@ -37,54 +38,61 @@ def load_local_splits():
 
 @app.get("/reverse-splits")
 def get_reverse_splits():
-    # أولاً نجرب نجلب من Yahoo Finance
+    # نجرب نجلب من FMP
     try:
-        url = "https://query1.finance.yahoo.com/v1/finance/calendar/splits"
+        today = datetime.utcnow().date()
+        from_date = (today - timedelta(days=3)).strftime("%Y-%m-%d")
+        to_date = (today + timedelta(days=7)).strftime("%Y-%m-%d")
+        
+        url = "https://financialmodelingprep.com/api/v3/stock_split_calendar"
         params = {
-            "count": 50,
-            "formatted": "true"
+            "from": from_date,
+            "to": to_date,
+            "apikey": FMP_API_KEY
         }
-        headers = {
-            "User-Agent": "Mozilla/5.0"
-        }
-        r = requests.get(url, params=params, headers=headers, timeout=15)
+        
+        r = requests.get(url, params=params, timeout=20)
         if r.status_code == 200:
             data = r.json()
-            # معالجة البيانات لو طلعت
-            # (الهيكل ممكن يتغير، لذلك نرجع للملف المحلي لو فشل)
-            return {
-                "count": 0,
-                "source": "Yahoo Finance (attempted)",
-                "note": "Yahoo endpoint may need adjustment",
-                "raw_status": r.status_code,
-                "stocks": []
-            }
+            reverse_splits = []
+            
+            for item in data:
+                # فلترة الـ reverse splits فقط (numerator أصغر من denominator)
+                num = item.get("numerator", 0)
+                den = item.get("denominator", 1)
+                if num and den and num < den:
+                    reverse_splits.append({
+                        "symbol": item.get("symbol"),
+                        "company": item.get("symbol"),  # FMP ما يعطي اسم الشركة في هذا الـ endpoint
+                        "date": item.get("date"),
+                        "ratio": f"{num}-for-{den}",
+                        "description": "تقسيم عكسي"
+                    })
+            
+            if reverse_splits:
+                reverse_splits.sort(key=lambda x: x.get("date", ""), reverse=True)
+                return {
+                    "count": len(reverse_splits),
+                    "source": "Financial Modeling Prep (FMP)",
+                    "period": f"{from_date} to {to_date}",
+                    "stocks": reverse_splits[:30]
+                }
     except Exception as e:
-        pass  # نكمل للملف المحلي
+        print("FMP Error:", e)
 
-    # الرجوع للملف المحلي
+    # الرجوع للملف المحلي لو فشل FMP
     try:
         data = load_local_splits()
         cutoff = (datetime.utcnow() - timedelta(days=7)).date()
-        recent = []
-        
-        for item in data:
-            try:
-                split_date = datetime.strptime(item["date"], "%Y-%m-%d").date()
-                if split_date >= cutoff:
-                    recent.append(item)
-            except:
-                continue
-        
+        recent = [item for item in data if datetime.strptime(item["date"], "%Y-%m-%d").date() >= cutoff]
         recent.sort(key=lambda x: x.get("date", ""), reverse=True)
         
         return {
             "count": len(recent),
-            "source": "Local data file (Yahoo failed)",
+            "source": "Local data file (FMP failed)",
             "period": "last 7 days",
             "stocks": recent
         }
-    
     except Exception as e:
         return {"error": str(e), "stocks": []}
 
