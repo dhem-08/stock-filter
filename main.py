@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 app = FastAPI()
 
 API_KEY = os.getenv("CHARTEXCHANGE_API_KEY")
-FMP_API_KEY = "mywRd464A2ypgOmk6PVBivNnNyuWKzdL"  # مفتاح FMP
+NINJAS_API_KEY = "I71MikN7igo6drJ9EoKKrxJZt25TPXHQ6u50OKXd"  # مفتاح FMP
 
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
