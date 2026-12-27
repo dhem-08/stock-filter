@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 
 app = FastAPI()
 
-API_KEY = os.getenv("CHARTEXCHANGE_API_KEY")
+API_KEY = os.getenv("CHARTEXCHANGE_API_KEY") or "02n2qbv67ntajwedxzk8tdx28emaszoc"
 NINJAS_API_KEY = "I71MikN7igo6drJ9EoKKrxJZt25TPXHQ6u50OKXd"
 BASE_URL = "https://chartexchange.com/api/v1"
 
@@ -77,24 +77,30 @@ def save_favorites(favorites):
         json.dump(favorites, f, ensure_ascii=False, indent=2)
 
 def get_borrow_rate(symbol: str):
-    """جلب نسبة الاقتراض من ChartExchange"""
+    """جلب نسبة الاقتراض من ChartExchange (Interactive Brokers)"""
     if not API_KEY:
         return None
     try:
-        url = f"{BASE_URL}/data/stocks/borrow-fee/"
+        # تنظيف الرمز
+        clean_symbol = symbol.split(".")[0].split(":")[-1].upper()
+        
+        url = f"{BASE_URL}/data/stocks/borrow-fee/ib/"
         params = {
-            "symbol": f"US:{symbol}",
+            "symbol": f"US:{clean_symbol}",
+            "page_size": 1,
+            "ordering": "-timestamp",
             "api_key": API_KEY
         }
         r = requests.get(url, params=params, timeout=15)
         if r.status_code == 200:
             data = r.json()
-            if data and len(data) > 0:
-                # نأخذ آخر قيمة
-                latest = data[0]
-                return latest.get("fee") or latest.get("borrow_fee") or latest.get("rate")
+            results = data.get("results", [])
+            if results:
+                fee = results[0].get("fee")
+                return fee
         return None
-    except:
+    except Exception as e:
+        print("Borrow rate error:", e)
         return None
 
 @app.get("/favorites/list")
