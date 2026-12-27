@@ -1,4 +1,6 @@
 from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
 import os
 import json
 from datetime import datetime, timedelta
@@ -7,9 +9,12 @@ app = FastAPI()
 
 API_KEY = os.getenv("CHARTEXCHANGE_API_KEY")
 
+# خدمة الملفات الثابتة (الصفحة الرئيسية)
+app.mount("/static", StaticFiles(directory="static"), name="static")
+
 @app.get("/")
-def home():
-    return {"message": "Stock Filter API is running"}
+def serve_home():
+    return FileResponse("static/index.html")
 
 @app.get("/health")
 def health():
