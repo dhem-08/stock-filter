@@ -1,105 +1,31 @@
-<!DOCTYPE html>
-<html lang="ar" dir="rtl">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>المفضلة</title>
-    <style>
-        body {
-            font-family: 'Segoe UI', Tahoma, sans-serif;
-            background: #0f1117;
-            color: #e6e6e6;
-            margin: 0;
-            padding: 20px;
-        }
-        h1 {
-            text-align: center;
-            color: #4fc3f7;
-            margin-bottom: 20px;
-        }
-        .nav {
-            text-align: center;
-            margin-bottom: 30px;
-        }
-        .nav a {
-            color: #90cdf4;
-            text-decoration: none;
-            margin: 0 15px;
-            font-weight: 600;
-        }
-        .container {
-            max-width: 900px;
-            margin: 0 auto;
-        }
-        .stock-card {
-            background: #1a1d27;
-            border-radius: 12px;
-            padding: 16px 20px;
-            margin-bottom: 12px;
-            border: 1px solid #2a2e3a;
-        }
-        .stock-card h3 {
-            margin: 0 0 10px 0;
-            color: #ffffff;
-        }
-        .btn-remove {
-            background: #e53e3e;
-            color: white;
-            border: none;
-            padding: 8px 14px;
-            border-radius: 8px;
-            cursor: pointer;
-            margin-top: 10px;
-        }
-        .loading {
-            text-align: center;
-            color: #a0a4b0;
-            padding: 40px;
-        }
-    </style>
-</head>
-<body>
-    <div class="container">
-        <h1>الأسهم المفضلة</h1>
-        <div class="nav">
-            <a href="/">الرئيسية</a>
-            <a href="/favorites">المفضلة</a>
-        </div>
-        <div id="favorites">
-            <div class="loading">جاري التحميل...</div>
-        </div>
-    </div>
-
-    <script>
-        async function loadFavorites() {
-            const res = await fetch('/favorites/list');
-            const data = await res.json();
-            const container = document.getElementById('favorites');
-            
-            if (!data.favorites || data.favorites.length === 0) {
-                container.innerHTML = '<div class="loading">لا توجد أسهم في المفضلة بعد</div>';
-                return;
-            }
-            
-            container.innerHTML = data.favorites.map(symbol => `
-                <div class="stock-card">
-                    <h3>${symbol}</h3>
-                    <p>سيتم إضافة التفاصيل الكاملة هنا لاحقاً (نسبة الاقتراض، الدولة، السعر...)</p>
-                    <button class="btn-remove" onclick="removeFavorite('${symbol}')">إزالة من المفضلة</button>
-                </div>
-            `).join('');
+<script>
+    async function loadFavorites() {
+        const res = await fetch('/favorites/list');
+        const data = await res.json();
+        const container = document.getElementById('favorites');
+        
+        if (!data.favorites || data.favorites.length === 0) {
+            container.innerHTML = '<div class="loading">لا توجد أسهم في المفضلة بعد</div>';
+            return;
         }
         
-        async function removeFavorite(symbol) {
-            await fetch('/favorites/remove', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ symbol })
-            });
-            loadFavorites();
-        }
-        
+        container.innerHTML = data.favorites.map(item => `
+            <div class="stock-card">
+                <h3>${item.symbol}</h3>
+                <p>نسبة الاقتراض: <strong>${item.borrow_rate}</strong></p>
+                <button class="btn-remove" onclick="removeFavorite('${item.symbol}')">إزالة من المفضلة</button>
+            </div>
+        `).join('');
+    }
+    
+    async function removeFavorite(symbol) {
+        await fetch('/favorites/remove', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ symbol })
+        });
         loadFavorites();
-    </script>
-</body>
-</html>
+    }
+    
+    loadFavorites();
+</script>
