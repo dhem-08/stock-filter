@@ -15,7 +15,17 @@
         h1 {
             text-align: center;
             color: #4fc3f7;
+            margin-bottom: 20px;
+        }
+        .nav {
+            text-align: center;
             margin-bottom: 30px;
+        }
+        .nav a {
+            color: #90cdf4;
+            text-decoration: none;
+            margin: 0 15px;
+            font-weight: 600;
         }
         .container {
             max-width: 900px;
@@ -42,12 +52,12 @@
             color: #a0a4b0;
             font-size: 14px;
         }
-        .ratio {
+        .borrow {
             background: #2d3748;
             padding: 4px 10px;
             border-radius: 6px;
             font-size: 13px;
-            color: #90cdf4;
+            color: #68d391;
         }
         .btn {
             background: #3182ce;
@@ -72,6 +82,10 @@
 <body>
     <div class="container">
         <h1>أسهم قسمت عكسي - آخر 7 أيام</h1>
+        <div class="nav">
+            <a href="/">الرئيسية</a>
+            <a href="/favorites">المفضلة</a>
+        </div>
         <div id="stocks">
             <div class="loading">جاري تحميل البيانات...</div>
         </div>
@@ -95,7 +109,7 @@
                         <div class="stock-info">
                             <h3>${stock.symbol} - ${stock.company}</h3>
                             <p>${stock.description || 'لا يوجد تعريف'}</p>
-                            <p><span class="ratio">${stock.ratio}</span> &nbsp;•&nbsp; ${stock.date}</p>
+                            <p><span class="borrow">نسبة الاقتراض: --</span> &nbsp;•&nbsp; ${stock.date}</p>
                         </div>
                         <button class="btn" onclick="addToFavorites('${stock.symbol}')">
                             إضافة للمفضلة
@@ -109,9 +123,14 @@
             }
         }
         
-        function addToFavorites(symbol) {
-            alert(`تمت إضافة ${symbol} للمفضلة (مؤقتاً)`);
-            // لاحقاً نربطها بالخلفية
+        async function addToFavorites(symbol) {
+            const res = await fetch('/favorites/add', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ symbol })
+            });
+            const data = await res.json();
+            alert(data.message || 'تمت الإضافة');
         }
         
         loadStocks();
